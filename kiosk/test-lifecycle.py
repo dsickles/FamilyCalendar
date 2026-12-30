@@ -121,6 +121,7 @@ public class MainActivity extends Activity {
   long portalSince; String retryUrl, mainUrl; boolean wifi=true; int loads, opened, left, clockNudges;
   void nudgeNetworkTime() { clockNudges++; }
   void cancelExit() {} void load(String url) { loads++; }
+  void scheduleWifiAdb() {}
   boolean wifiConnected() { return wifi; } void showOffline() { checkPortal(); }
   static int probePortal() { return PROBE_PORTAL; }
   String savedUrl() { return "http://example.invalid/"; }
