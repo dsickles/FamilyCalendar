@@ -359,7 +359,10 @@ button.w-card:active,
 .w-today {
   height: 100%;
   display: grid;
-  grid-template-rows: calc(196 * var(--u)) auto minmax(0, 1fr);
+  /* The header row grows with its contents. A fixed height let the date line
+     and forecast slide under the banner when the frame renders text larger
+     (Android font scale, WebView text zoom). */
+  grid-template-rows: minmax(calc(196 * var(--u)), auto) auto minmax(0, 1fr);
   gap: calc(20 * var(--u));
 }
 
@@ -753,7 +756,9 @@ button.w-card:active,
 
 .w-duo {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* minmax(0, …) keeps a long item from widening its card past the edge;
+     the list trims it with an ellipsis instead. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: calc(22 * var(--u));
 }
 
@@ -775,6 +780,9 @@ button.w-card:active,
 }
 
 .w-mini-list {
+  align-self: stretch;
+  min-width: 0;
+  max-width: 100%;
   margin: calc(8 * var(--u)) 0 0;
   padding: 0;
   list-style: none;
@@ -792,7 +800,9 @@ button.w-card:active,
 }
 
 .w-mini-list span {
+  flex: 0 1 auto;
   min-width: 0;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
