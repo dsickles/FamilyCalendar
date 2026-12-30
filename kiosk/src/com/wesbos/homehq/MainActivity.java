@@ -67,6 +67,9 @@ import java.util.Map;
  * - Or keep the vendor Home app and open the kiosk after boot (--ez boot false undoes it; Android 10+
  *   also needs: adb shell appops set com.wesbos.homehq SYSTEM_ALERT_WINDOW allow):
  *     adb shell am start -n com.wesbos.homehq/.MainActivity --ez boot true
+ * - Turn wireless debugging back on whenever Wi-Fi connects, since Android turns it off at restart
+ *   (--ez wifi_adb false undoes it; Android 11+, needs the WRITE_SECURE_SETTINGS grant):
+ *     adb shell am start -n com.wesbos.homehq/.MainActivity --ez wifi_adb true
  * - Wi-Fi with a sign-in page (captive portal): when the dashboard can't load on Wi-Fi, the kiosk
  *   checks for one and shows it, so the terms can be accepted; then it returns to the dashboard.
  */
@@ -77,6 +80,9 @@ public class MainActivity extends Activity {
   static final String PREF_URL = "url";
   static final String PREF_MENU_BUTTON = "menu_button";
   static final String PREF_BOOTANIM_EXIT = "bootanim_exit";
+  static final String PREF_WIFI_ADB = "wifi_adb";
+  static final String ADB_WIFI_ENABLED = "adb_wifi_enabled"; // Settings.Global, hidden from the SDK
+  static final long WIFI_ADB_DELAY_MS = 10000;
   static final long EXIT_HOLD_MS = 1500;
   static final int CANCEL_POINTER_IDS = 10; // touch ids 0-9
   static final long RETRY_MS = 5000;
@@ -150,6 +156,7 @@ public class MainActivity extends Activity {
   private final BroadcastReceiver networkChange = new BroadcastReceiver() {
     @Override
     public void onReceive(Context context, Intent intent) {
+      scheduleWifiAdb();
       if (!resumed || retryUrl == null || offline.getVisibility() != View.VISIBLE || !wifiConnected()) return;
       Log.i(TAG, "Wi-Fi connected or clock changed, retrying now");
       showOffline();
@@ -162,6 +169,8 @@ public class MainActivity extends Activity {
 
   // While the sign-in page is up, check every few seconds whether the frame is online yet.
   private final Runnable portalCheck = this::checkPortal;
+
+  private final Runnable wifiAdb = this::enableWifiAdb;
 
   private final Runnable showControls = new Runnable() {
     @Override
@@ -190,6 +199,7 @@ public class MainActivity extends Activity {
     applyHomeFlag(getIntent());
     applyBootanimFlag(getIntent());
     applyBootFlag(getIntent());
+    applyWifiAdbFlag(getIntent());
     keepNavigationEnabled();
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
         | WindowManager.LayoutParams.FLAG_FULLSCREEN);
@@ -372,6 +382,7 @@ public class MainActivity extends Activity {
     applyDebugFlag(intent);
     applyHomeFlag(intent);
     applyBootFlag(intent);
+    applyWifiAdbFlag(intent);
     applyMenuButtonFlag(intent);
     applyBootanimFlag(intent);
     String url = urlFrom(intent);
@@ -667,6 +678,52 @@ public class MainActivity extends Activity {
       Log.i(TAG, "Clock is wrong; asked Android for network time again");
     } catch (SecurityException e) {
       Log.w(TAG, "Could not re-request network time: " + e);
+    }
+  }
+
+  /**
+   * A saved opt-in that keeps ADB over Wi-Fi available on a wall-mounted frame. Android 11+ turns
+   * wireless debugging off at every restart and whenever Wi-Fi drops, and turning it back on
+   * otherwise needs a USB cable. Computers still have to be authorized before they can connect.
+   */
+  private void applyWifiAdbFlag(Intent intent) {
+    if (intent != null && intent.hasExtra(PREF_WIFI_ADB)) {
+      boolean on = intent.getBooleanExtra(PREF_WIFI_ADB, false);
+      getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(PREF_WIFI_ADB, on).apply();
+      Log.i(TAG, "Wireless debugging at startup " + (on ? "on" : "off"));
+      if (!on) setWifiAdb(0);
+    }
+    scheduleWifiAdb();
+  }
+
+  /**
+   * One attempt, a few seconds after the last network change. Android resets the setting while
+   * Wi-Fi is down or still joining, so writing it at once would be undone. Not repeated on a timer:
+   * on a Wi-Fi network that isn't trusted yet, each attempt shows Android's "Allow wireless
+   * debugging on this network?" dialog.
+   */
+  private void scheduleWifiAdb() {
+    handler.removeCallbacks(wifiAdb);
+    if (!getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_WIFI_ADB, false)) return;
+    handler.postDelayed(wifiAdb, WIFI_ADB_DELAY_MS);
+  }
+
+  private void enableWifiAdb() {
+    if (!wifiConnected()) return; // the next network change schedules another attempt
+    if (Settings.Global.getInt(getContentResolver(), ADB_WIFI_ENABLED, 0) == 1) return;
+    setWifiAdb(1);
+  }
+
+  private void setWifiAdb(int value) {
+    if (checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") != PackageManager.PERMISSION_GRANTED) {
+      Log.w(TAG, "Wireless debugging needs the WRITE_SECURE_SETTINGS grant");
+      return;
+    }
+    try {
+      Settings.Global.putInt(getContentResolver(), ADB_WIFI_ENABLED, value);
+      Log.i(TAG, "Asked Android to turn wireless debugging " + (value == 1 ? "on" : "off"));
+    } catch (SecurityException e) {
+      Log.w(TAG, "Could not change wireless debugging: " + e);
     }
   }
 

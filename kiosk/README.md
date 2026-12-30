@@ -5,6 +5,7 @@ A small full-screen WebView app that shows the wall dashboard on an Android phot
 Copied from [wesbos/photo-frame-dashboard](https://github.com/wesbos/photo-frame-dashboard) `dashboard/kiosk` at commit `346b712` (2026-11-16), MIT licensed (see `LICENSE.wesbos`). Changes from upstream:
 
 - `DEFAULT_URL` points at `https://familycalendar-demo.vercel.app/wall`. Change the saved URL without rebuilding: `adb shell am start -n com.wesbos.homehq/.MainActivity --es url <url>`.
+- `--ez wifi_adb true` turns wireless debugging back on after every restart. See [Wireless ADB after a restart](#wireless-adb-after-a-restart).
 
 Build from the repo root on Windows:
 
@@ -13,6 +14,34 @@ $env:ANDROID_HOME = "C:\Android"
 powershell -ExecutionPolicy Bypass -File .\kiosk\build.ps1
 adb install -r kiosk\build\homehq.apk
 ```
+
+## Wireless ADB after a restart
+
+Android turns wireless debugging off at every restart (confirmed on the PF1508), and turning it back on normally needs a USB cable. With this saved opt-in, Home HQ turns it on about 10 seconds after Wi-Fi connects. It is off by default and needs Android 11 or later. Set it up once over USB:
+
+```sh
+adb shell pm grant com.wesbos.homehq android.permission.WRITE_SECURE_SETTINGS
+adb shell am start -n com.wesbos.homehq/.MainActivity --ez wifi_adb true
+```
+
+If the frame asks "Allow wireless debugging on this network?", tick **Always allow on this network** and tap **Allow**. Android remembers the access point, not just the network name, so with mesh Wi-Fi do this where the frame will hang.
+
+To connect from a computer the frame has already authorized over USB:
+
+```sh
+adb mdns services          # lists the frame's address and port
+adb connect <address:port>
+```
+
+The port can change after each restart, so look it up again each time.
+
+While this is on, wireless debugging stays on whenever the frame is on Wi-Fi. Only computers that were authorized on the frame can connect, but any of them then has full ADB access without a cable. To turn it off, which also ends a wireless connection:
+
+```sh
+adb shell am start -n com.wesbos.homehq/.MainActivity --ez wifi_adb false
+```
+
+`python3 kiosk/test-wifi-adb.py` checks the logic on a computer. It does not prove what Android does on the frame.
 
 Doc links below point at the upstream repo. The upstream notes follow.
 
