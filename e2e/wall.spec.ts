@@ -61,3 +61,37 @@ test("Calendar tab shows start times on the 4-week grid, and / does not", async 
   await expect(page.locator("[data-event-chip]").first()).toBeVisible();
   await expect(page.locator("[data-event-time]")).toHaveCount(0);
 });
+
+// The photo frame can render text larger than desktop Chrome (Android font
+// scale, WebView text zoom). Scale every font on the Today tab by 15% and the
+// header must still end above the banner, and a long to-do must stay inside
+// its card.
+test("Today tab header and to-dos card hold up when text renders larger", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto("/wall");
+  await expect(page.getByRole("region", { name: "Today" })).toBeVisible();
+
+  const result = await page.evaluate(() => {
+    const els = [...document.querySelectorAll<HTMLElement>(".w-today *")];
+    const sizes = els.map((el) => parseFloat(getComputedStyle(el).fontSize));
+    els.forEach((el, i) => (el.style.fontSize = `${sizes[i] * 1.15}px`));
+
+    const todo = document.querySelector<HTMLElement>(".w-duo > :last-child li span");
+    if (todo) todo.textContent = "Book Sam's dentist appointment for the spring cleaning";
+
+    const head = document.querySelector(".w-today-head")!;
+    const contentBottom = Math.max(
+      ...[...head.querySelectorAll("*")].map((el) => el.getBoundingClientRect().bottom),
+    );
+    const card = document.querySelector(".w-duo > :last-child")!.getBoundingClientRect();
+    const list = document.querySelector(".w-duo > :last-child .w-mini-list")!.getBoundingClientRect();
+    return {
+      headerClearsBanner:
+        contentBottom <= document.querySelector(".w-banner")!.getBoundingClientRect().top,
+      cardInsideStage:
+        card.right <= document.querySelector(".w-stage")!.getBoundingClientRect().right,
+      listInsideCard: list.right <= card.right,
+    };
+  });
+  expect(result).toEqual({ headerClearsBanner: true, cardInsideStage: true, listInsideCard: true });
+});
